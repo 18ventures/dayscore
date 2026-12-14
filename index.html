@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DAYSCORE — Perfect Day Logger</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DAYSCORE">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0a">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -1628,7 +1635,7 @@ let state = {
   badHabitFrozenScores: {}, // { dateStr: score } — locked in permanently once a day is no longer "today"
   entries: [],
   criteria: [
-    { id: 10, name: '$40 profit day', weight: 15 },
+    { id: 10, name: '$30 profit day', weight: 15 },
     { id: 9, name: '3 min gratitude prayer', weight: 10 },
     { id: 17, name: '3 min affirmation to God', weight: 10 },
     { id: 3, name: 'Exercise done', weight: 10 },
@@ -1706,7 +1713,7 @@ let state = {
   criteriaVsExtrasCollisionFixed: false, // one-time migration flag — fixes criteria items that collided with hardcoded extra ids (18/19/20/22)
   noSkinPickingRemoved: false, // one-time migration flag — removes "No skin picking" criteria exactly once
   noDairyRemoved: false, // one-time migration flag — removes "No dairy" criteria exactly once
-  profitTargetRenamedTo40: false, // one-time migration flag — renames "$60 profit day" to "$40 profit day"
+  profitTargetRenamedTo40: false, // one-time migration flag — renames "$60 profit day" to "$30 profit day"
   rewardsPoolV2Applied: false, // one-time migration flag — removes Gear upgrade/Premium book, renames Premium screening to Cinema, adds 2 new rewards
   activitiesMovedToRewardsV1: false, // one-time migration flag — moves 6 activities from Stimuli Gap to Rewards (2 skipped as duplicates)
   podcastToMotivationalVideoSwapped: false, // one-time migration flag — removes "Podcast episode" activity, adds "Watch Motivational Video" activity
@@ -1725,9 +1732,11 @@ let state = {
   noTradesMovedToBadHabits: false, // one-time migration flag — removes "No trades after 10:30pm" from good habits, adds "Traded after 10:30pm" to bad habits
   noAWRemovedFromGood: false, // one-time migration flag — removes "No AW" from good habits (Used AW already covers it as a bad habit)
   tradedOnBinanceReweighted: false, // one-time migration flag — sets "Traded on Binance" bad habit weight to 10, removes "Didn't trade on Binance" from good habits
+  appUrl: null, // https URL of the installed app — used by the cron for iOS declarative push
   daysSince: null, // {ej:{name,greenAt,count,prevCount,lastDate,best}, es:{...}}
   weeklyInsights: [], // [{weekKey, generated, text, focus}] written weekly by the autoclose cron via Anthropic API
   weeklyStreak: null, // 7-day streak: {habit,detail,startDate,days:[dates],completed:bool,history:[]}
+  noReadProfit30V1: false, // one-time: remove Read a book, profit day $40 -> $30
   revengeFixed5V1: false, // one-time: Overtrading/revenge trade = fixed 5pts
   trimListV2: false, // one-time: Spanish 5 min Sunday only, remove skin picking/dairy, bad habits = Overtrading only
   trimListV1: false, // one-time: remove grateful-write, phone-on-waking, junk food binge
@@ -1847,6 +1856,7 @@ function applyLoadedState(saved) {
   state.weeklyStreak = saved.weeklyStreak || null;
   state.weeklyInsights = saved.weeklyInsights || [];
   state.daysSince = saved.daysSince || null;
+  state.appUrl = saved.appUrl || state.appUrl || null;
   state.awBinancePositiveV1 = saved.awBinancePositiveV1 || false;
   state.outOfBedNoTradeV1 = saved.outOfBedNoTradeV1 || false;
   state.prayerSplitV1 = saved.prayerSplitV1 || false;
@@ -1854,6 +1864,7 @@ function applyLoadedState(saved) {
   state.trimListV1 = saved.trimListV1 || false;
   state.trimListV2 = saved.trimListV2 || false;
   state.revengeFixed5V1 = saved.revengeFixed5V1 || false;
+  state.noReadProfit30V1 = saved.noReadProfit30V1 || false;
   state.pushSubscription = saved.pushSubscription || null;
   state.lastOpenedDate = saved.lastOpenedDate || null;
   state.pushNotified = saved.pushNotified || {};
@@ -2706,7 +2717,7 @@ function getPacingWarningHtml() {
     <span style="font-size:16px;">⏰</span>
     <div>
       <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#FFA726;margin-bottom:2px;">Behind pace</div>
-      <div style="font-size:10px;color:var(--text-dim);letter-spacing:0.5px;">It's ${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')} and you're only at ${Math.round(pct)}% — you need 70% for a Good day. Time to catch up.</div>
+      <div style="font-size:10px;color:var(--text);letter-spacing:0.5px;">It's ${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')} and you're only at ${Math.round(pct)}% — you need 70% for a Good day. Time to catch up.</div>
     </div>
   </div>`;
 }
@@ -3080,7 +3091,7 @@ function getWeekQualifyingDays() {
 }
 
 // Bare-minimum gate for ANY reward claim: at least one day this week must have
-// hit the $40 profit target (criteria id 10). Counts both already-closed days
+// hit the $30 profit target (criteria id 10). Counts both already-closed days
 // and today's in-progress day (so you don't have to wait until midnight to claim).
 function hasProfitDayThisWeek() {
   const { start, end } = getThisWeekBounds();
@@ -3092,7 +3103,7 @@ function hasProfitDayThisWeek() {
   return !!(active && active.date >= start && active.date <= end && (active.checkedCriteria || []).includes(PROFIT_CRITERIA_ID));
 }
 
-// How many distinct $40-profit days have happened this week — each one is
+// How many distinct $30-profit days have happened this week — each one is
 // worth exactly one reward claim (not a simple yes/no gate). Counts both
 // already-closed days and today's in-progress day.
 function getProfitDayCountThisWeek() {
@@ -3124,7 +3135,7 @@ function getConsecutivePerfectStreak() {
 
 // Single source of truth for the reward-unlock streak length — was 5, now 2.
 const STREAK_UNLOCK_DAYS = 2;
-// The "$40 profit day" criteria id — must match its id in state.criteria.
+// The "$30 profit day" criteria id — must match its id in state.criteria.
 const PROFIT_CRITERIA_ID = 10;
 
 function isWeekUnlocked() {
@@ -3209,7 +3220,7 @@ function claimWeeklyReward(rewardId) {
   const claimsEarned = Math.floor(profitDaysThisWeek / 2); // 2 profit days = 1 claim, don't need to be consecutive
   if (claimedCountThisWeek >= claimsEarned) {
     const daysNeeded = (claimedCountThisWeek + 1) * 2 - profitDaysThisWeek;
-    return showToast(`NEED ${daysNeeded} MORE $40 PROFIT DAY${daysNeeded !== 1 ? 'S' : ''} TO CLAIM ANOTHER REWARD`);
+    return showToast(`NEED ${daysNeeded} MORE $30 PROFIT DAY${daysNeeded !== 1 ? 'S' : ''} TO CLAIM ANOTHER REWARD`);
   }
 
   state.claimedRewards.push({
@@ -3260,7 +3271,7 @@ function renderRewards() {
   document.getElementById('weekly-reward-requirements').innerHTML = `
     <div style="font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim);margin-bottom:6px;">To unlock a reward this week</div>
     ${reqRow(streakMetForReq, streakLabel)}
-    ${reqRow(creditsAvailable > 0, `${profitDaysThisWeek} $40 profit day${profitDaysThisWeek !== 1 ? 's' : ''} this week (2 per claim) = ${claimsEarnedThisWeek} claim${claimsEarnedThisWeek !== 1 ? 's' : ''} available (${weekClaimedCount} used, ${creditsAvailable} left)`)}
+    ${reqRow(creditsAvailable > 0, `${profitDaysThisWeek} $30 profit day${profitDaysThisWeek !== 1 ? 's' : ''} this week (2 per claim) = ${claimsEarnedThisWeek} claim${claimsEarnedThisWeek !== 1 ? 's' : ''} available (${weekClaimedCount} used, ${creditsAvailable} left)`)}
   `;
   
   if (state.weeklyRewards.length) {
@@ -3322,7 +3333,7 @@ function renderRewards() {
       </div>
       <div class="reward-track"><div class="reward-fill ${unlocked ? 'unlocked' : ''}" style="width:${unlocked ? 100 : Math.round((bestPath.num/bestPath.den)*100)}%"></div></div>
       <div class="reward-status-msg ${unlocked ? 'unlocked' : ''}">
-        ${unlocked ? 'UNLOCKED — PICK YOUR REWARD' : streakMet ? '💰 NEED A $40 PROFIT DAY FOR ANOTHER CLAIM' : '🔥 ' + bestRemaining + ' MORE ' + (bestPath.kind === 'week' ? 'GOOD DAY' + (bestRemaining !== 1 ? 'S' : '') + ' THIS WEEK' : bestPath.kind === 'perfect' ? 'PERFECT DAY' + (bestRemaining !== 1 ? 'S' : '') : bestPath.kind === 'profitstreak' ? 'PROFIT DAY' + (bestRemaining !== 1 ? 'S' : '') + ' IN A ROW' : 'DAY' + (bestRemaining !== 1 ? 'S' : '') + ' IN A ROW') + ' — KEEP GOING'}
+        ${unlocked ? 'UNLOCKED — PICK YOUR REWARD' : streakMet ? '💰 NEED A $30 PROFIT DAY FOR ANOTHER CLAIM' : '🔥 ' + bestRemaining + ' MORE ' + (bestPath.kind === 'week' ? 'GOOD DAY' + (bestRemaining !== 1 ? 'S' : '') + ' THIS WEEK' : bestPath.kind === 'perfect' ? 'PERFECT DAY' + (bestRemaining !== 1 ? 'S' : '') : bestPath.kind === 'profitstreak' ? 'PROFIT DAY' + (bestRemaining !== 1 ? 'S' : '') + ' IN A ROW' : 'DAY' + (bestRemaining !== 1 ? 'S' : '') + ' IN A ROW') + ' — KEEP GOING'}
       </div>
     </div>
     <div class="reward-days-row">${pipsHtml}</div>
@@ -4001,7 +4012,7 @@ function removeNoDairy() {
 function renameProfitTargetTo40() {
   if (state.profitTargetRenamedTo40) return;
   const item = state.criteria.find(c => c.id === PROFIT_CRITERIA_ID);
-  if (item) item.name = '$40 profit day';
+  if (item) item.name = '$30 profit day';
   state.profitTargetRenamedTo40 = true;
   save();
 }
@@ -4316,6 +4327,14 @@ function revengeFixed5V1() {
   save();
 }
 
+function noReadProfit30V1() {
+  if (state.noReadProfit30V1) return;
+  state.criteria = state.criteria.filter(c => !/read a book/i.test(c.name));
+  state.criteria.forEach(c => { if (/\$\d+ profit day/i.test(c.name)) c.name = c.name.replace(/\$\d+/, '$30'); });
+  state.noReadProfit30V1 = true;
+  save();
+}
+
 function removeLateNightScreenTime() {
   if (state.lateNightScreenTimeRemoved) return;
   state.badHabits = state.badHabits.filter(h => h.name.toLowerCase() !== 'late night screen time');
@@ -4482,7 +4501,7 @@ const IDENTITIES = {
   },
   'DISCIPLINED_TRADER': {
     label: 'Disciplined Trader',
-    criteriaIds: [10, 16], // $40 profit, no trades
+    criteriaIds: [10, 16], // $30 profit, no trades
   },
   'HEALTHY': {
     label: 'Healthy',
@@ -4683,7 +4702,7 @@ function getCriteriaFailureCorrelations() {
 
 // ── CRITERIA COLORS ──
 const CRITERIA_COLORS = {
-  10: '#FFD700', // $40 profit - Gold
+  10: '#FFD700', // $30 profit - Gold
   9: '#4DB37E',  // Gratitude - Green
   17: '#AB47BC', // Affirmation - Purple
   3: '#FFA726',  // Exercise - Orange
@@ -4714,7 +4733,7 @@ function isFlightExperienceUnlocked() {
   return getMonthlyQualifyingDayCount() >= 20 || getMonthlyPerfectDayCount() >= 10;
 }
 
-// Weekend getaway held back the same way — needs 10+ $40 profit days this
+// Weekend getaway held back the same way — needs 10+ $30 profit days this
 // calendar month before it shows up as a possible weekly pick.
 function getMonthlyProfitDayCount() {
   const monthStart = today().slice(0, 7) + '-01';
@@ -5014,6 +5033,7 @@ async function init() {
   renderCriteriaManager();
   renderRewards();
   await pbSyncOnLoad(); // resolve against the real cloud state BEFORE deciding whether today's activeDay genuinely needs creating
+  try { const u = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); if (/^https:/.test(u) && state.appUrl !== u) { state.appUrl = u; save(); } } catch (e) {}
   initActiveDay();      // now safe — only creates+saves if still genuinely missing after reconciling with the cloud
   seedNewActivitiesV2(); // one-time: add the 15 new randomizer activities if not already done
   applyStimuliV3Changes(); // one-time: remove 7 activities, add 8 new ones
@@ -5030,7 +5050,7 @@ async function init() {
   renameBreathingToBreathwork(); // one-time: rename "Deep Breathing" to "3 min Breathwork/Meditation"
   removeNoSkinPicking(); // one-time: remove "No skin picking" criteria
   removeNoDairy(); // one-time: remove "No dairy" criteria
-  renameProfitTargetTo40(); // one-time: rename "$60 profit day" to "$40 profit day"
+  renameProfitTargetTo40(); // one-time: rename "$60 profit day" to "$30 profit day"
   applyRewardsPoolV2Changes(); // one-time: remove 2 rewards, rename 1, add 2
   applyActivitiesMovedToRewardsV1(); // one-time: move 6 activities from Stimuli Gap to Rewards
   swapPodcastForMotivationalVideo(); // one-time: remove Podcast episode, add Watch Motivational Video
@@ -5056,6 +5076,7 @@ async function init() {
   trimListV1();
   trimListV2();
   revengeFixed5V1();
+  noReadProfit30V1();
   removeLateNightScreenTime(); // one-time: remove Late night screen time from bad habits
   freezePastBadHabitDays(); // lock in any day that has already passed but wasn't frozen yet
   checkUnclosedDay();

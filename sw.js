@@ -17,6 +17,7 @@ self.addEventListener('push', (event) => {
     data = { title: 'DAYSCORE', body: event.data ? event.data.text() : '' };
   }
 
+  if (data.notification) data = { ...data.notification, ...data };
   const title = data.title || 'DAYSCORE';
   const options = {
     body: data.body || '',
