@@ -1737,6 +1737,7 @@ let state = {
   weeklyInsights: [], // [{weekKey, generated, text, focus}] written weekly by the autoclose cron via Anthropic API
   weeklyStreak: null, // 7-day streak: {habit,detail,startDate,days:[dates],completed:bool,history:[]}
   noTradeAfterRemovedV1: false, // one-time: remove No Trade After 10:30pm
+  criteriaOpsDone: [], // ids of CRITERIA_OPS already applied on this device/state
   exerciseBy8V1: false, // one-time: rename Exercise done -> Exercise started by 8pm
   noReadProfit30V1: false, // one-time: remove Read a book, profit day $40 -> $30
   revengeFixed5V1: false, // one-time: Overtrading/revenge trade = fixed 5pts
@@ -1868,6 +1869,7 @@ function applyLoadedState(saved) {
   state.revengeFixed5V1 = saved.revengeFixed5V1 || false;
   state.noReadProfit30V1 = saved.noReadProfit30V1 || false;
   state.exerciseBy8V1 = saved.exerciseBy8V1 || false;
+  state.criteriaOpsDone = saved.criteriaOpsDone || [];
   state.noTradeAfterRemovedV1 = saved.noTradeAfterRemovedV1 || false;
   state.pushSubscription = saved.pushSubscription || null;
   state.lastOpenedDate = saved.lastOpenedDate || null;
@@ -2382,7 +2384,8 @@ function getCriteriaForDate(dateStr) {
     if (SAT_REMOVED_IDS.includes(c.id) && isSat) return false;
     if (SUN_REMOVED_IDS.includes(c.id) && isSun) return false;
     if (FRI_SAT_REMOVED_IDS.includes(c.id) && (isFri || isSat)) return false;
-    if (c.id === 3 && dow === exerciseExtraSkipDow) return false; // Exercise done — extra weekly skip day
+    if (c.id === 3 && dow === exerciseExtraSkipDow) return false; // Exercise — extra weekly skip day
+    if (c.archived && dateStr >= (c.archivedDate || '0000-00-00')) return false; // archived habits leave the daily list but keep their history
     if ((isFri || isSat) && c.name.toLowerCase().includes('no phone after 11')) return false; // removed on Fridays and Saturdays
     return true;
   });
@@ -2829,11 +2832,13 @@ function renderStats() {
   state.entries.forEach(e => {
     (e.checkedCriteria || []).forEach(id => { if (hits[id] !== undefined) hits[id]++; });
   });
+  // an archived habit's rate only counts the days it was live
+  const daysLive = c => c.archived ? state.entries.filter(e => e.date < (c.archivedDate || '9999-12-31')).length : n;
 
-  const sorted = state.criteria.map(c => ({ ...c, rate: n ? (hits[c.id] || 0) / n : 0 })).sort((a,b) => b.rate - a.rate);
+  const sorted = state.criteria.map(c => { const dl = daysLive(c); return { ...c, rate: dl ? (hits[c.id] || 0) / dl : 0 }; }).sort((a,b) => b.rate - a.rate);
   const barsHtml = sorted.slice(0, 8).map(c => {
     return `<div class="bar-row">
-      <span class="bar-lbl">${c.name.split(' ').slice(0,2).join(' ')}…</span>
+      <span class="bar-lbl">${c.name.split(' ').slice(0,2).join(' ')}…${c.archived ? ' ⊘' : ''}</span>
       <div class="bar-track"><div class="bar-fill-gold" style="width:${Math.round(c.rate*100)}%"></div></div>
       <span class="bar-val">${Math.round(c.rate*100)}%</span>
     </div>`;
@@ -2947,7 +2952,7 @@ function renderInsights() {
   state.criteria.forEach(c => { missedCounts[c.id] = 0; missedDays[c.id] = []; });
 
   imperfect.forEach(e => {
-    state.criteria.forEach(c => {
+    state.criteria.filter(c => !c.archived).forEach(c => {
       if (!(e.checkedCriteria || []).includes(c.id)) {
         missedCounts[c.id] = (missedCounts[c.id] || 0) + 1;
         if (!missedDays[c.id]) missedDays[c.id] = [];
@@ -2957,7 +2962,7 @@ function renderInsights() {
     });
   });
 
-  const topMissed = state.criteria
+  const topMissed = state.criteria.filter(c => !c.archived)
     .map(c => ({ ...c, missed: missedCounts[c.id] || 0, days: missedDays[c.id] || [] }))
     .filter(c => c.missed > 0)
     .sort((a, b) => b.missed - a.missed || b.weight - a.weight)
@@ -3007,7 +3012,7 @@ function renderInsights() {
   })();
 
   // ── CRITERIA NEVER HIT THIS WEEK ──
-  const neverHit = state.criteria.filter(c =>
+  const neverHit = state.criteria.filter(c => !c.archived).filter(c =>
     entries.length > 0 && !entries.some(e => (e.checkedCriteria||[]).includes(c.id))
   );
   const neverHtml = neverHit.length ? `<div class="insight-block">
@@ -3042,7 +3047,7 @@ function renderCriteriaManager() {
   }
   el.innerHTML = state.criteria.map(c => `
     <div class="mgr-item">
-      <span class="mgr-item-name">${c.name}</span>
+      <span class="mgr-item-name">${c.name}${c.archived ? ' (archived)' : ''}</span>
       <span class="mgr-weight">${c.weight}pt</span>
       <button class="mgr-del" onclick="deleteCriteria(${c.id})">✕</button>
     </div>`).join('');
@@ -4354,6 +4359,35 @@ function noTradeAfterRemovedV1() {
   save();
 }
 
+// ── Dynamic habit list ──
+// Each op runs once (tracked in state.criteriaOpsDone). To change the list later, append an op.
+//   archive: names (substring, case-insensitive) — leaves the daily list from `date`, keeps all stats
+//   restore: names — brings an archived habit back
+//   add:     [{name, weight, fixed}]
+const CRITERIA_OPS = [
+  // { id: '2026-12-17-example', archive: ['evening prayer'], add: [{ name: 'Message 4 people on LinkedIn about roles', weight: 12 }] },
+];
+function applyCriteriaOps() {
+  let changed = false;
+  CRITERIA_OPS.forEach(op => {
+    if (state.criteriaOpsDone.includes(op.id)) return;
+    const when = op.date || today();
+    (op.archive || []).forEach(n => state.criteria.forEach(c => {
+      if (c.name.toLowerCase().includes(n.toLowerCase()) && !c.archived) { c.archived = true; c.archivedDate = when; }
+    }));
+    (op.restore || []).forEach(n => state.criteria.forEach(c => {
+      if (c.name.toLowerCase().includes(n.toLowerCase()) && c.archived) { delete c.archived; delete c.archivedDate; }
+    }));
+    (op.add || []).forEach(a => {
+      if (!state.criteria.some(c => c.name.toLowerCase() === a.name.toLowerCase()))
+        state.criteria.push({ id: generateUniqueId(state.criteria), name: a.name, weight: a.weight || 10, ...(a.fixed ? { fixed: true } : {}) });
+    });
+    state.criteriaOpsDone.push(op.id);
+    changed = true;
+  });
+  if (changed) save();
+}
+
 function removeLateNightScreenTime() {
   if (state.lateNightScreenTimeRemoved) return;
   state.badHabits = state.badHabits.filter(h => h.name.toLowerCase() !== 'late night screen time');
@@ -4685,7 +4719,7 @@ function getCriteriaFailureCorrelations() {
   if (entries.length < 5) return []; // not enough data yet
 
   const results = [];
-  const coreIds = state.criteria.map(c => c.id);
+  const coreIds = state.criteria.filter(c => !c.archived).map(c => c.id);
 
   coreIds.forEach(idA => {
     const daysWithAMissed = entries.filter(e => !(e.checkedCriteria || []).includes(idA));
@@ -5097,6 +5131,7 @@ async function init() {
   revengeFixed5V1();
   noReadProfit30V1();
   exerciseBy8V1();
+  applyCriteriaOps();
   noTradeAfterRemovedV1();
   removeLateNightScreenTime(); // one-time: remove Late night screen time from bad habits
   freezePastBadHabitDays(); // lock in any day that has already passed but wasn't frozen yet
