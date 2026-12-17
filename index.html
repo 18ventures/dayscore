@@ -2090,8 +2090,8 @@ function selectType(t) {
 // IDs: 10=$100 profit, 13=semen, 9=gratitude prayer, 17=affirmation, 3=exercise,
 //       6=bed midnight, 12=no skin, 11=wake 8:15, 14=no dairy, 15=no food 8pm, 16=no trades
 const WEEKEND_ONLY_IDS = [18]; // call family — added dynamically on Sat/Sun
-const SAT_REMOVED_IDS = [10];   // exercise, $100 profit, no food after 8pm — removed Saturday
-const SUN_REMOVED_IDS = [11, 10];           // wake up — removed Sunday (profit day now stays active on Sunday, relabeled to $30)
+const SAT_REMOVED_IDS = [10, 3, 15];   // exercise, $100 profit, no food after 8pm — removed Saturday
+const SUN_REMOVED_IDS = [11, 10, 3, 15];           // wake up — removed Sunday (profit day now stays active on Sunday, relabeled to $30)
 const FRI_SAT_REMOVED_IDS = [6]; // bed by midnight — removed Fri + Sat
 const SUNDAY_EXTRAS = [{ id: 19, name: '5 min Spanish practice', weight: 10 }];
 const FRIDAY_EXTRAS = []; // removed — Spanish is Sunday only
