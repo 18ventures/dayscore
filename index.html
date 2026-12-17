@@ -2385,6 +2385,7 @@ function getCriteriaForDate(dateStr) {
     if (SUN_REMOVED_IDS.includes(c.id) && isSun) return false;
     if (FRI_SAT_REMOVED_IDS.includes(c.id) && (isFri || isSat)) return false;
     if (c.id === 3 && dow === exerciseExtraSkipDow) return false; // Exercise — extra weekly skip day
+    if (c.days && !c.days.includes(dow)) return false; // habit only on certain weekdays (0=Sun)
     if (c.archived && dateStr >= (c.archivedDate || '0000-00-00')) return false; // archived habits leave the daily list but keep their history
     if ((isFri || isSat) && c.name.toLowerCase().includes('no phone after 11')) return false; // removed on Fridays and Saturdays
     return true;
@@ -2412,6 +2413,8 @@ function getCriteriaForDate(dateStr) {
   // "No AW" always sits at the very bottom, after the shuffle
   const awIdx = list.findIndex(c => (c.name || '').toLowerCase() === 'no aw');
   if (awIdx !== -1) list.push(list.splice(awIdx, 1)[0]);
+  // habits with a fixed position (c.pin = 1-based slot) are placed after the shuffle
+  list.filter(c => c.pin).forEach(c => { const i = list.indexOf(c); if (i !== -1) { list.splice(i, 1); list.splice(Math.min(c.pin - 1, list.length), 0, c); } });
 
   // Day-specific label overrides — same id/weight/scoring, just different display text
   return list.map(cr => {
@@ -4367,6 +4370,7 @@ function noTradeAfterRemovedV1() {
 const CRITERIA_OPS = [
   // { id: '2026-12-17-example', archive: ['evening prayer'], add: [{ name: 'Message 4 people on LinkedIn about roles', weight: 12 }] },
   { id: '2026-12-17-archive-1', date: '2026-12-17', archive: ['evening prayer', 'trampoline'] },
+  { id: '2026-12-17-linkedin', add: [{ name: 'Message 3 people on LinkedIn', weight: 15, fixed: true, days: [1, 2, 3, 4, 5], pin: 3 }] },
 ];
 function applyCriteriaOps() {
   let changed = false;
@@ -4381,7 +4385,7 @@ function applyCriteriaOps() {
     }));
     (op.add || []).forEach(a => {
       if (!state.criteria.some(c => c.name.toLowerCase() === a.name.toLowerCase()))
-        state.criteria.push({ id: generateUniqueId(state.criteria), name: a.name, weight: a.weight || 10, ...(a.fixed ? { fixed: true } : {}) });
+        state.criteria.push({ id: generateUniqueId(state.criteria), name: a.name, weight: a.weight || 10, ...(a.fixed ? { fixed: true } : {}), ...(a.days ? { days: a.days } : {}), ...(a.pin ? { pin: a.pin } : {}) });
     });
     state.criteriaOpsDone.push(op.id);
     changed = true;
