@@ -2239,7 +2239,8 @@ function getCriteriaMaxPoints(item) {
   if (name.includes('breath') || name.includes('stretch')) return 10;
   if (name.includes('out of bed') || name.includes('wake up')) return 10;
   if (name.includes('go for a walk')) return 12;
-  return 20;
+  if (name === 'no aw' || name.includes('motivational video') || name.includes('no phone after 11')) return 10;
+  return 15; // no habit ever carries more than 15 points
 }
 
 // Kept for existing call sites — the main day's criteria always scale to 100,
