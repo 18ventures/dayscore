@@ -2090,8 +2090,8 @@ function selectType(t) {
 // IDs: 10=$100 profit, 13=semen, 9=gratitude prayer, 17=affirmation, 3=exercise,
 //       6=bed midnight, 12=no skin, 11=wake 8:15, 14=no dairy, 15=no food 8pm, 16=no trades
 const WEEKEND_ONLY_IDS = [18]; // call family — added dynamically on Sat/Sun
-const SAT_REMOVED_IDS = [3, 10, 15];   // exercise, $100 profit, no food after 8pm — removed Saturday
-const SUN_REMOVED_IDS = [11];           // wake up — removed Sunday (profit day now stays active on Sunday, relabeled to $30)
+const SAT_REMOVED_IDS = [10];   // exercise, $100 profit, no food after 8pm — removed Saturday
+const SUN_REMOVED_IDS = [11, 10];           // wake up — removed Sunday (profit day now stays active on Sunday, relabeled to $30)
 const FRI_SAT_REMOVED_IDS = [6]; // bed by midnight — removed Fri + Sat
 const SUNDAY_EXTRAS = [{ id: 19, name: '5 min Spanish practice', weight: 10 }];
 const FRIDAY_EXTRAS = []; // removed — Spanish is Sunday only
@@ -4370,6 +4370,7 @@ function noTradeAfterRemovedV1() {
 const CRITERIA_OPS = [
   // { id: '2026-12-17-example', archive: ['evening prayer'], add: [{ name: 'Message 4 people on LinkedIn about roles', weight: 12 }] },
   { id: '2026-12-17-archive-1', date: '2026-12-17', archive: ['evening prayer', 'trampoline'] },
+  { id: '2026-12-17-weekend', add: [{ name: '3 min evening prayer (weekend)', weight: 8, days: [0, 6] }, { name: '3 min stretch (weekend)', weight: 8, days: [0, 6] }] },
   { id: '2026-12-17-linkedin', add: [{ name: 'Message 3 people on LinkedIn', weight: 15, fixed: true, days: [1, 2, 3, 4, 5], pin: 3 }] },
 ];
 function applyCriteriaOps() {
