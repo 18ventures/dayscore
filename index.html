@@ -1930,6 +1930,7 @@ function initWeeklyStreak() {
   }
   streakRollover();
 }
+const STREAK_LEN = 4;
 function streakDayDiff(a, b) { return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000); }
 function streakRollover() {
   const w = state.weeklyStreak; if (!w || w.completed) return;
@@ -1945,12 +1946,12 @@ function toggleStreakToday() {
   const w = state.weeklyStreak; if (!w || w.completed) return;
   const t = today(), i = w.days.indexOf(t);
   if (i >= 0) w.days.splice(i, 1); else w.days.push(t);
-  if (w.days.length >= 7) { w.completed = true; w.finishedDate = t; }
+  if (w.days.length >= STREAK_LEN) { w.completed = true; w.finishedDate = t; }
   save(); renderStreakCard();
 }
 function startNextStreak() {
   const w = state.weeklyStreak; if (!w || !w.completed) return;
-  const name = prompt('Habit for your next 7-day streak?'); if (!name || !name.trim()) return;
+  const name = prompt('Habit for your next ' + STREAK_LEN + '-day streak?'); if (!name || !name.trim()) return;
   const detail = prompt('Details (optional):') || '';
   w.history = (w.history || []).concat([{ habit: w.habit, startDate: w.startDate, finishedDate: w.finishedDate }]);
   state.weeklyStreak = { habit: name.trim(), detail: detail.trim(), startDate: today(), days: [], completed: false, history: w.history };
@@ -2058,11 +2059,11 @@ function renderStreakCard() {
   streakRollover();
   const w = state.weeklyStreak, t = today(), done = w.days.includes(t);
   let dots = '';
-  for (let i = 0; i < 7; i++) dots += '<span style="flex:1;height:8px;border-radius:4px;background:' + (i < w.days.length ? 'var(--green)' : 'rgba(255,255,255,0.12)') + ';"></span>';
+  for (let i = 0; i < STREAK_LEN; i++) dots += '<span style="flex:1;height:8px;border-radius:4px;background:' + (i < w.days.length ? 'var(--green)' : 'rgba(255,255,255,0.12)') + ';"></span>';
   let action;
   if (w.completed) action = '<button class="btn" onclick="startNextStreak()" style="width:100%;">7 days done — choose next habit</button>';
   else action = '<button class="btn" onclick="toggleStreakToday()" style="width:100%;">' + (done ? '✓ Done today (tap to undo)' : 'Mark today done') + '</button>';
-  el.innerHTML = '<label class="form-label">7-day streak · ' + w.days.length + '/7' + (w.completed ? ' · COMPLETE' : ' · locked until done') + '</label>' +
+  el.innerHTML = '<label class="form-label">' + STREAK_LEN + '-day streak · ' + w.days.length + '/' + STREAK_LEN + (w.completed ? ' · COMPLETE' : ' · locked until done') + '</label>' +
     '<div style="border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:12px;">' +
     '<div style="font-size:14px;margin-bottom:4px;">' + w.habit + '</div>' +
     (w.detail ? '<div style="font-size:11px;color:var(--text-dim);margin-bottom:10px;line-height:1.4;">' + w.detail + '</div>' : '') +
@@ -2536,6 +2537,13 @@ function toggleCriteria(id) {
   if (state.activeDay) {
     state.activeDay.checkedCriteria = [...state.checkedCriteria];
     save();
+  }
+  // Ticking the affirmations habit (id 17) also ticks today's streak habit
+  if (id === 17 && state.weeklyStreak && !state.weeklyStreak.completed && (!state.activeDay || state.activeDay.date === today())) {
+    const w = state.weeklyStreak, t = today(), on = state.checkedCriteria.indexOf(17) !== -1, k = w.days.indexOf(t);
+    if (on && k === -1) w.days.push(t); else if (!on && k !== -1) w.days.splice(k, 1);
+    if (w.days.length >= STREAK_LEN) { w.completed = true; w.finishedDate = t; }
+    save(); renderStreakCard();
   }
   renderCriteriaForm();
   updateScoreDisplay();
