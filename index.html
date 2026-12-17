@@ -1736,6 +1736,7 @@ let state = {
   daysSince: null, // {ej:{name,greenAt,count,prevCount,lastDate,best}, es:{...}}
   weeklyInsights: [], // [{weekKey, generated, text, focus}] written weekly by the autoclose cron via Anthropic API
   weeklyStreak: null, // 7-day streak: {habit,detail,startDate,days:[dates],completed:bool,history:[]}
+  exerciseBy8V1: false, // one-time: rename Exercise done -> Exercise started by 8pm
   noReadProfit30V1: false, // one-time: remove Read a book, profit day $40 -> $30
   revengeFixed5V1: false, // one-time: Overtrading/revenge trade = fixed 5pts
   trimListV2: false, // one-time: Spanish 5 min Sunday only, remove skin picking/dairy, bad habits = Overtrading only
@@ -1865,6 +1866,7 @@ function applyLoadedState(saved) {
   state.trimListV2 = saved.trimListV2 || false;
   state.revengeFixed5V1 = saved.revengeFixed5V1 || false;
   state.noReadProfit30V1 = saved.noReadProfit30V1 || false;
+  state.exerciseBy8V1 = saved.exerciseBy8V1 || false;
   state.pushSubscription = saved.pushSubscription || null;
   state.lastOpenedDate = saved.lastOpenedDate || null;
   state.pushNotified = saved.pushNotified || {};
@@ -4335,6 +4337,14 @@ function noReadProfit30V1() {
   save();
 }
 
+function exerciseBy8V1() {
+  if (state.exerciseBy8V1) return;
+  const c = state.criteria.find(x => x.id === 3 || /^exercise done/i.test(x.name));
+  if (c) c.name = 'Exercise started by 8pm';
+  state.exerciseBy8V1 = true;
+  save();
+}
+
 function removeLateNightScreenTime() {
   if (state.lateNightScreenTimeRemoved) return;
   state.badHabits = state.badHabits.filter(h => h.name.toLowerCase() !== 'late night screen time');
@@ -5077,6 +5087,7 @@ async function init() {
   trimListV2();
   revengeFixed5V1();
   noReadProfit30V1();
+  exerciseBy8V1();
   removeLateNightScreenTime(); // one-time: remove Late night screen time from bad habits
   freezePastBadHabitDays(); // lock in any day that has already passed but wasn't frozen yet
   checkUnclosedDay();
