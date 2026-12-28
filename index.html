@@ -1146,6 +1146,7 @@ header {
     <button class="tab-btn" onclick="showView('history')">HISTORY</button>
     <button class="tab-btn" onclick="showView('daysince')">DAYS SINCE</button>
     <button class="tab-btn" onclick="showView('rewards')" id="rewards-tab-btn">REWARDS</button>
+    <button class="tab-btn" onclick="showView('heatmap')">HABIT HEATMAP</button>
     <button class="tab-btn" onclick="showView('stimuli')">STIMULI GAP</button>
   </div>
 </header>
@@ -1274,6 +1275,23 @@ header {
     <div style="max-width:560px;margin:0 auto;padding:16px;">
       <div id="daysince-tiles" style="display:flex;gap:12px;flex-wrap:wrap;"></div>
       <div style="font-size:10px;color:var(--text-dim);letter-spacing:1px;margin-top:14px;line-height:1.6;">Answer the two questions at the end of each day on Log Day. Yes = +1. No = back to 0. Tap a number to set it manually.</div>
+    </div>
+  </div>
+
+  <div class="view" id="view-heatmap">
+    <div class="stat-panel">
+      <div class="stat-ph"><span class="panel-title">Habit Heatmap</span></div>
+      <div class="stat-pb">
+        <select id="hm-habit" onchange="renderHeatmap()" style="width:100%;background:#111;color:#e8e4dc;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:10px;font-family:inherit;font-size:13px;margin-bottom:12px;"></select>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <button class="tab-btn" onclick="hmShift(-1)">&lsaquo;</button>
+          <span id="hm-month" style="font-size:13px;letter-spacing:0.1em;"></span>
+          <button class="tab-btn" onclick="hmShift(1)">&rsaquo;</button>
+        </div>
+        <div id="hm-grid"></div>
+        <div id="hm-sum" style="margin-top:12px;font-size:12px;color:var(--text-dim);"></div>
+        <div style="margin-top:8px;font-size:10px;color:var(--text-dim);display:flex;gap:12px;flex-wrap:wrap;"><span><span style="color:var(--green);">■</span> done</span><span><span style="color:var(--red);">■</span> missed</span><span>□ not on list</span></div>
+      </div>
     </div>
   </div>
 
@@ -1907,6 +1925,7 @@ function showView(v) {
   event.target.classList.add('active');
   if (v === 'history') renderHistory();
   if (v === 'stats') renderStats();
+  if (v === 'heatmap') renderHeatmap();
   if (v === 'daysince') renderDaysSince();
   if (v === 'criteria') renderCriteriaManager();
   if (v === 'rewards') renderRewards();
@@ -2812,6 +2831,59 @@ function bindEntryClicks(container) {
 
 
 // ── STATS ──
+
+// ── HABIT HEATMAP ──
+let hmOffset = 0; // months back from current
+const HM_EXTRA_NAMES = { 18: 'Text, call or visit family or friend', 19: '5 min Spanish practice', 22: 'Watch motivational video', 24: 'Set goals & affirmations for the week', 25: "Didn't trade on Binance" };
+function hmShift(d) { hmOffset = Math.min(0, hmOffset + d); renderHeatmap(); }
+function hmHabits() {
+  const m = new Map();
+  (state.criteria || []).forEach(c => m.set(c.id, c.name + (c.archived ? ' (archived)' : '')));
+  Object.keys(HM_EXTRA_NAMES).forEach(k => { if (!m.has(+k)) m.set(+k, HM_EXTRA_NAMES[k]); });
+  return [...m.entries()].map(([id, name]) => ({ id, name: String(name).replace(/^[^\p{L}\p{N}$]+/u, '') }));
+}
+function renderHeatmap() {
+  const sel = document.getElementById('hm-habit'); if (!sel) return;
+  const habits = hmHabits();
+  const prev = sel.value;
+  sel.innerHTML = habits.map(h => '<option value="' + h.id + '">' + h.name + '</option>').join('');
+  if (prev && habits.some(h => String(h.id) === prev)) sel.value = prev;
+  const id = +sel.value;
+  const now = new Date(today() + 'T12:00:00Z');
+  const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + hmOffset, 1, 12));
+  const y = first.getUTCFullYear(), mo = first.getUTCMonth();
+  const dim = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  document.getElementById('hm-month').textContent = first.toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+  const lead = (first.getUTCDay() + 6) % 7; // Monday first
+  const byDate = {}; state.entries.forEach(e => { byDate[e.date] = e; });
+  const act = state.activeDay;
+  const t = today();
+  let html = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;">';
+  ['M','T','W','T','F','S','S'].forEach(d => html += '<div style="text-align:center;font-size:10px;color:var(--text-dim);">' + d + '</div>');
+  for (let i = 0; i < lead; i++) html += '<div></div>';
+  let hit = 0, tot = 0;
+  for (let d = 1; d <= dim; d++) {
+    const ds = y + '-' + String(mo + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    let bg = 'transparent', bd = '1px solid rgba(255,255,255,0.08)', col = 'var(--text-dim)';
+    if (ds <= t) {
+      const applicable = getCriteriaForDate(ds).some(c => c.id === id);
+      const e = byDate[ds];
+      const checked = e ? e.checkedCriteria : (act && act.date === ds ? act.checkedCriteria : null);
+      if (applicable && (e || ds === t)) {
+        const isDone = checked && checked.includes(id);
+        if (isDone || e || ds !== t) tot++;
+        if (isDone) { hit++; bg = 'var(--green)'; bd = 'none'; col = '#06150d'; }
+        else if (ds === t && !e) { bg = 'rgba(255,255,255,0.06)'; }
+        else { bg = 'rgba(192,80,80,0.55)'; bd = 'none'; col = '#fff'; }
+      }
+    }
+    html += '<div style="aspect-ratio:1;border-radius:6px;background:' + bg + ';border:' + bd + ';display:flex;align-items:center;justify-content:center;font-size:11px;color:' + col + ';' + (ds === t ? 'outline:1px solid var(--gold,#c8a96e);' : '') + '">' + d + '</div>';
+  }
+  html += '</div>';
+  document.getElementById('hm-grid').innerHTML = html;
+  document.getElementById('hm-sum').textContent = tot ? hit + ' / ' + tot + ' days hit (' + Math.round(hit / tot * 100) + '%)' : 'No days on the list this month';
+}
+
 function renderStats() {
   const perfect = state.entries.filter(e => e.type === 'perfect').length;
   const good = state.entries.filter(e => e.type === 'good').length;
