@@ -4451,7 +4451,8 @@ const CRITERIA_OPS = [
   // { id: '2026-12-17-example', archive: ['evening prayer'], add: [{ name: 'Message 4 people on LinkedIn about roles', weight: 12 }] },
   { id: '2026-12-17-archive-1', date: '2026-12-17', archive: ['evening prayer', 'trampoline'] },
   { id: '2026-12-17-weekend', add: [{ name: '3 min evening prayer (weekend)', weight: 8, days: [0, 6] }, { name: '3 min stretch (weekend)', weight: 8, days: [0, 6] }] },
-  { id: '2026-12-17-linkedin', add: [{ name: 'Message 3 people on LinkedIn', weight: 15, fixed: true, days: [1, 2, 3, 4, 5], pin: 3 }] },
+  { id: '2026-12-29-renames', rename: [{ from: '3 min morning prayer', to: '3 min prayer before 12pm' }, { from: 'in bed by 11:45pm', to: 'In bed by 11:15pm' }, { from: 'message 3 people on linkedin', to: 'Message 3 people on LinkedIn by 3pm' }] },
+  { id: '2026-12-17-linkedin', add: [{ name: 'Message 3 people on LinkedIn by 3pm', weight: 15, fixed: true, days: [1, 2, 3, 4, 5], pin: 3 }] },
 ];
 function applyCriteriaOps() {
   let changed = false;
@@ -4463,6 +4464,9 @@ function applyCriteriaOps() {
     }));
     (op.restore || []).forEach(n => state.criteria.forEach(c => {
       if (c.name.toLowerCase().includes(n.toLowerCase()) && c.archived) { delete c.archived; delete c.archivedDate; }
+    }));
+    (op.rename || []).forEach(r => state.criteria.forEach(c => {
+      if (c.name.toLowerCase().includes(r.from.toLowerCase())) c.name = r.to;
     }));
     (op.add || []).forEach(a => {
       if (!state.criteria.some(c => c.name.toLowerCase() === a.name.toLowerCase()))
