@@ -2582,7 +2582,11 @@ function closeDay() {
   initActiveDay();
   renderSummary();
   renderRecentList();
-  showToast('DAY CLOSED ◈');
+  const _closed = state.entries[0];
+  const _sc = _closed && typeof _closed.score === 'number' ? _closed.score : null;
+  if (_sc !== null && _sc < 50) showToast("This isn't good. You had a poor day. Do better.");
+  else if (_sc !== null && _sc <= 60) showToast("This isn't good enough. Start your habits earlier.");
+  else showToast('DAY CLOSED ◈');
 }
 
 function commitDay(dayData) {
